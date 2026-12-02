@@ -37,7 +37,7 @@ jobs:
       # CMake has no package resolution: it reuses the checkouts SwiftPM makes.
       run: swift package resolve
     - name: Configure
-      run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDBUS_BUILD_C_ABI=ON -DDBUS_VENDOR_DEPENDENCIES=ON
     - name: Build
       run: cmake --build build
     - name: Check exported symbols
