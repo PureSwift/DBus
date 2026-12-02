@@ -291,7 +291,7 @@ For an installable Linux shared library, use CMake 3.26+ and Ninja:
 
 ```sh
 swift build
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDBUS_BUILD_C_ABI=ON -DDBUS_VENDOR_DEPENDENCIES=ON
 cmake --build build
 cmake --build build --target check-exports check-abi
 cmake --install build --prefix /usr/local
