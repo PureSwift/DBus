@@ -18,12 +18,16 @@
 ##  The Ninja generator is required: CMake does not support the Swift
 ##  language with Makefiles.
 ##
+##  Without installed Socket and swift-system, DBUS_VENDOR_DEPENDENCIES
+##  compiles them from SwiftPM's checkouts (run `swift build` first).
+##
 ##  Usage:
 ##      cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 ##      cmake --build build
 ##      cmake --install build --prefix /usr/local
 ##
-##  and, with -DDBUS_BUILD_C_ABI=ON:
+##  and, with -DDBUS_BUILD_C_ABI=ON (and, as in CI,
+##  -DDBUS_VENDOR_DEPENDENCIES=ON):
 ##      cmake --build build --target check-exports
 ##      cmake --build build --target check-abi
 ##
@@ -59,6 +63,8 @@ option(DBUS_BUILD_C_ABI
     "Build libdbus-swift, the libdbus-1 C ABI over the DBus library" OFF)
 option(DBUS_ABI_INSTALL_HEADERS
     "With DBUS_BUILD_C_ABI, install dbus.h under <prefix>/include/dbus-swift/dbus" ON)
+option(DBUS_VENDOR_DEPENDENCIES
+    "Compile Socket and swift-system from SwiftPM's checkouts into static libraries, where they are not installed" OFF)
 
 # The service clients, each a library of its own so consumers choose their
 # domains, as Package.swift has them.
@@ -123,11 +129,67 @@ function(dbus_add_library name)
 endfunction()
 
 # ---------------------------------------------------------------------
+# Socket and swift-system, where they are not installed
+# ---------------------------------------------------------------------
+#
+# With DBUS_VENDOR_DEPENDENCIES, the checkouts SwiftPM already made are
+# compiled into static libraries: configure once with `swift build`
+# having been run, or point DBUS_SOCKET_SOURCE_DIR and
+# DBUS_SYSTEM_SOURCE_DIR at checkouts. swift-system's module is then
+# SystemPackage, as SwiftPM builds it.
+
+if(DBUS_VENDOR_DEPENDENCIES)
+    set(DBUS_SOCKET_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.build/checkouts/Socket"
+        CACHE PATH "PureSwift/Socket checkout")
+    set(DBUS_SYSTEM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.build/checkouts/swift-system"
+        CACHE PATH "apple/swift-system checkout")
+    foreach(dependency
+            "${DBUS_SOCKET_SOURCE_DIR}"
+            "${DBUS_SYSTEM_SOURCE_DIR}")
+        if(NOT EXISTS "${dependency}")
+            message(FATAL_ERROR
+                "${dependency} not found. Run `swift build` first so SwiftPM "
+                "resolves the dependencies, or set DBUS_SOCKET_SOURCE_DIR and "
+                "DBUS_SYSTEM_SOURCE_DIR.")
+        endif()
+    endforeach()
+
+    file(GLOB CSYSTEM_SOURCES CONFIGURE_DEPENDS
+        "${DBUS_SYSTEM_SOURCE_DIR}/Sources/CSystem/*.c")
+    add_library(CSystem STATIC ${CSYSTEM_SOURCES})
+    target_include_directories(CSystem PUBLIC
+        "${DBUS_SYSTEM_SOURCE_DIR}/Sources/CSystem/include")
+
+    file(GLOB_RECURSE SYSTEM_PACKAGE_SOURCES CONFIGURE_DEPENDS
+        "${DBUS_SYSTEM_SOURCE_DIR}/Sources/System/*.swift")
+    add_library(SystemPackage STATIC ${SYSTEM_PACKAGE_SOURCES})
+    set_target_properties(SystemPackage PROPERTIES Swift_MODULE_NAME SystemPackage)
+    target_compile_definitions(SystemPackage PRIVATE SYSTEM_PACKAGE)
+    target_link_libraries(SystemPackage PUBLIC CSystem)
+
+    file(GLOB CSOCKET_SOURCES CONFIGURE_DEPENDS
+        "${DBUS_SOCKET_SOURCE_DIR}/Sources/CSocket/*.c")
+    add_library(CSocket STATIC ${CSOCKET_SOURCES})
+    target_include_directories(CSocket PUBLIC
+        "${DBUS_SOCKET_SOURCE_DIR}/Sources/CSocket/include")
+
+    file(GLOB_RECURSE SOCKET_SOURCES CONFIGURE_DEPENDS
+        "${DBUS_SOCKET_SOURCE_DIR}/Sources/Socket/*.swift")
+    add_library(Socket STATIC ${SOCKET_SOURCES})
+    set_target_properties(Socket PROPERTIES Swift_MODULE_NAME Socket)
+    target_link_libraries(Socket PUBLIC SystemPackage CSocket)
+endif()
+
+# ---------------------------------------------------------------------
 # DBus and the service clients
 # ---------------------------------------------------------------------
 
 dbus_add_library(DBus)
-target_link_libraries(DBus PUBLIC Socket System)
+if(DBUS_VENDOR_DEPENDENCIES)
+    target_link_libraries(DBus PUBLIC Socket)
+else()
+    target_link_libraries(DBus PUBLIC Socket System)
+endif()
 
 foreach(service IN LISTS DBUS_SERVICES)
     dbus_add_library(${service})
