@@ -4,7 +4,11 @@
 //
 
 import Socket
+#if canImport(System)
+import System
+#else
 import SystemPackage
+#endif
 
 /// The `AF_UNIX` / `SOCK_STREAM` protocol a D-Bus connection uses.
 ///
