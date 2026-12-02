@@ -4,7 +4,7 @@
 //
 
 import Socket
-#if canImport(System)
+#if canImport(System) && !canImport(Darwin)
 import struct System.FileDescriptor
 import struct System.FilePath
 #else
