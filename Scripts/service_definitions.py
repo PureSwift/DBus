@@ -18,6 +18,7 @@ def generate_services(generate):
     _define_sensor_proxy(generate)
     _define_power_profiles(generate)
     _define_portals(generate)
+    _define_evolution_data_server(generate)
 
 
 def _define_upower(generate):
@@ -760,3 +761,89 @@ def _define_portals(generate):
         ('GetAvailable', [], 'b'), ('GetMetered', [], 'b'), ('GetConnectivity', [], 'u'),
         ('GetStatus', [], 'a{sv}'), ('CanReach', [('hostname', 's'), ('port', 'u')], 'b')])
     portal('PowerProfileMonitor', [], [('power-saver-enabled', 'b')])
+
+
+def _define_evolution_data_server(generate):
+    """Interfaces from evolution-data-server 3.62.2; bus names carry versions that change between releases."""
+    tag = '3.62.2'
+    private = f'https://gitlab.gnome.org/GNOME/evolution-data-server/-/raw/{tag}/src/private/org.gnome.evolution.dataserver.'
+    prefix = 'org.gnome.evolution.dataserver.'
+    sources = prefix + 'Sources5'
+    credentials = [('reason', 's'), ('certificatePem', 's'), ('certificateErrors', 's'),
+                   ('dbusErrorName', 's'), ('dbusErrorMessage', 's')]
+    view_methods = [('Start', [], ''), ('Stop', [], ''), ('SetFlags', [('flags', 'u')], ''),
+                    ('SetFieldsOfInterest', [('onlyFields', 'as')], ''), ('Dispose', [], '')]
+
+    def eds(name, service, interface, path, methods, properties, xml):
+        generate('EvolutionDataServer', 'EvolutionDataServer' + name.replace('.', ''), service,
+                 prefix + interface, path, methods, properties, private + xml + '.xml', bus='session',
+                 swift_name='EvolutionDataServer.' + name)
+
+    generate('EvolutionDataServer', 'EvolutionDataServer', sources, 'org.freedesktop.DBus.ObjectManager',
+             '/org/gnome/evolution/dataserver/SourceManager', [('GetManagedObjects', [], 'a{oa{sa{sv}}}')], [],
+             f'https://gitlab.gnome.org/GNOME/evolution-data-server/-/raw/{tag}/src/libedataserver/e-source-registry.c',
+             bus='session', swift_name='EvolutionDataServer')
+    eds('SourceManager', sources, 'SourceManager', '/org/gnome/evolution/dataserver/SourceManager', [
+        ('CreateSources', [('array', 'a{ss}')], ''), ('Reload', [], ''),
+        ('RefreshBackend', [('sourceUid', 's')], '')], [], 'SourceManager')
+    eds('Source', sources, 'Source', None, [
+        ('InvokeCredentialsRequired', credentials, ''),
+        ('GetLastCredentialsRequiredArguments', [], credentials),
+        ('UnsetLastCredentialsRequiredArguments', [], ''),
+        ('InvokeAuthenticate', [('credentials', 'as')], '')],
+        [('UID', 's'), ('Data', 's'), ('ConnectionStatus', 's', 'readwrite')], 'Source')
+    for name, methods in [
+        ('Removable', [('Remove', [], '')]),
+        ('Writable', [('Write', [('data', 's')], '')]),
+        ('RemoteCreatable', [('Create', [('uid', 's'), ('data', 's')], '')]),
+        ('RemoteDeletable', [('Delete', [], '')]),
+        ('OAuth2Support', [('GetAccessToken', [], [('accessToken', 's'), ('expiresIn', 'i')])]),
+    ]:
+        eds('Source.' + name, sources, 'Source.' + name, None, methods, [], 'Source')
+
+    opened = [('objectPath', 's'), ('busName', 's')]
+    eds('AddressBookFactory', prefix + 'AddressBook10', 'AddressBookFactory',
+        '/org/gnome/evolution/dataserver/AddressBookFactory',
+        [('OpenAddressBook', [('sourceUid', 's')], opened)], [], 'AddressBookFactory')
+    # Factories return the bus name of the backend that serves the opened object.
+    eds('AddressBook', None, 'AddressBook', None, [
+        ('RetrieveProperties', [], 'as'), ('Open', [], 'as'), ('Close', [], ''), ('Refresh', [], ''),
+        ('CreateContacts', [('vcards', 'as'), ('opflags', 'u')], 'as'),
+        ('ModifyContacts', [('vcards', 'as'), ('opflags', 'u')], ''),
+        ('RemoveContacts', [('uids', 'as'), ('opflags', 'u')], ''),
+        ('GetContact', [('uid', 's')], 's'),
+        ('GetContactList', [('query', 's')], 'as'),
+        ('GetContactListUids', [('query', 's')], 'as'),
+        ('GetView', [('query', 's')], 'o'),
+        ('GetCursor', [('query', 's'), ('sortKeys', 'as'), ('sortTypes', 'as')], 'o'),
+        ('ContainsEmail', [('email', 's')], 'b')],
+        [('Online', 'b'), ('Revision', 's'), ('Locale', 's'), ('Writable', 'b'), ('Categories', 'as'),
+         ('PreferVcardVersion', 's'), ('CacheDir', 's'), ('Capabilities', 'as'), ('RequiredFields', 'as'),
+         ('SupportedFields', 'as')], 'AddressBook')
+    eds('AddressBookView', None, 'AddressBookView', None, view_methods + [
+        ('SetSortFields', [('fields', 'a(uu)')], ''),
+        ('DupContacts', [('rangeStart', 'u'), ('rangeLength', 'u')], 'as')],
+        [('id', 't'), ('n-total', 'u'), ('indices', 'a(su)')], 'AddressBookView')
+
+    eds('CalendarFactory', prefix + 'Calendar8', 'CalendarFactory',
+        '/org/gnome/evolution/dataserver/CalendarFactory',
+        [(method, [('sourceUid', 's')], opened) for method in ['OpenCalendar', 'OpenTaskList', 'OpenMemoList']],
+        [], 'CalendarFactory')
+    eds('Calendar', None, 'Calendar', None, [
+        ('RetrieveProperties', [], 'as'), ('Open', [], 'as'), ('Close', [], ''), ('Refresh', [], ''),
+        ('CreateObjects', [('icsObjects', 'as'), ('opflags', 'u')], 'as'),
+        ('ModifyObjects', [('icsObjects', 'as'), ('modType', 's'), ('opflags', 'u')], ''),
+        ('RemoveObjects', [('uidRidArray', 'a(ss)'), ('modType', 's'), ('opflags', 'u')], ''),
+        ('ReceiveObjects', [('icsObject', 's'), ('opflags', 'u')], ''),
+        ('SendObjects', [('icsObject', 's'), ('opflags', 'u')], [('users', 'as'), ('outIcsObject', 's')]),
+        ('GetObject', [('uid', 's'), ('rid', 's')], 's'),
+        ('GetObjectList', [('query', 's')], 'as'),
+        ('GetFreeBusy', [('start', 'x'), ('end', 'x'), ('users', 'as')], 'as'),
+        ('GetAttachmentUris', [('uid', 's'), ('rid', 's')], 'as'),
+        ('DiscardAlarm', [('uid', 's'), ('rid', 's'), ('alarmUid', 's'), ('opflags', 'u')], ''),
+        ('GetTimezone', [('tzId', 's')], 's'),
+        ('AddTimezone', [('tzObject', 's')], ''),
+        ('GetView', [('query', 's')], 'o')],
+        [('Online', 'b'), ('Revision', 's'), ('Writable', 'b'), ('CacheDir', 's'), ('Capabilities', 'as'),
+         ('DefaultObject', 's'), ('CalEmailAddress', 's'), ('AlarmEmailAddress', 's')], 'Calendar')
+    eds('CalendarView', None, 'CalendarView', None, view_methods, [], 'CalendarView')
