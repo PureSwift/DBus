@@ -17,6 +17,7 @@ def generate_services(generate):
     _define_neard(generate)
     _define_sensor_proxy(generate)
     _define_power_profiles(generate)
+    _define_portals(generate)
 
 
 def _define_upower(generate):
@@ -710,3 +711,52 @@ def _define_power_profiles(generate):
               ('ActiveProfileHolds', 'aa{sv}'), ('Version', 's'), ('BatteryAware', 'b', 'readwrite')],
              'https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/raw/main/src/'
              'org.freedesktop.UPower.PowerProfiles.xml.in')
+
+
+def _define_portals(generate):
+    """Portal interfaces on org.freedesktop.portal.Desktop, transcribed from xdg-desktop-portal's XML."""
+    data = 'https://raw.githubusercontent.com/flatpak/xdg-desktop-portal/main/data/org.freedesktop.portal.'
+
+    def portal(name, methods, properties=(), service='org.freedesktop.portal.Desktop',
+               path='/org/freedesktop/portal/desktop'):
+        generate('FreedesktopPortal', 'FreedesktopPortal' + name, service, 'org.freedesktop.portal.' + name,
+                 path, methods, list(properties) + [('version', 'u')], data + name + '.xml', bus='session',
+                 swift_name='FreedesktopPortal.' + name)
+
+    portal('Location', [
+        ('CreateSession', [('options', 'a{sv}')], 'o'),
+        ('Start', [('sessionHandle', 'o'), ('parentWindow', 's'), ('options', 'a{sv}')], 'o')])
+    portal('Documents', [
+        ('GetMountPoint', [], 'ay'),
+        ('Add', [('fd', 'h'), ('reuseExisting', 'b'), ('persistent', 'b')], 's'),
+        ('AddNamed', [('parentFd', 'h'), ('filename', 'ay'), ('reuseExisting', 'b'), ('persistent', 'b')], 's'),
+        ('AddFull', [('fds', 'ah'), ('flags', 'u'), ('appId', 's'), ('permissions', 'as')],
+         [('docIds', 'as'), ('extraOut', 'a{sv}')]),
+        ('AddNamedFull', [('parentFd', 'h'), ('filename', 'ay'), ('flags', 'u'), ('appId', 's'),
+                          ('permissions', 'as')], [('docId', 's'), ('extraOut', 'a{sv}')]),
+        ('GrantPermissions', [('docId', 's'), ('appId', 's'), ('permissions', 'as')], ''),
+        ('RevokePermissions', [('docId', 's'), ('appId', 's'), ('permissions', 'as')], ''),
+        ('Delete', [('docId', 's')], ''),
+        ('Lookup', [('filename', 'ay')], 's'),
+        ('Info', [('docId', 's')], [('path', 'ay'), ('apps', 'a{sas}')]),
+        ('List', [('appId', 's')], 'a{say}'),
+        ('GetHostPaths', [('docIds', 'as')], 'a{say}')],
+        service='org.freedesktop.portal.Documents', path='/org/freedesktop/portal/documents')
+    portal('Camera', [
+        ('AccessCamera', [('options', 'a{sv}')], 'o'),
+        ('OpenPipeWireRemote', [('options', 'a{sv}')], 'h')], [('IsCameraPresent', 'b')])
+    portal('Notification', [
+        ('AddNotification', [('id', 's'), ('notification', 'a{sv}')], ''),
+        ('RemoveNotification', [('id', 's')], '')], [('SupportedOptions', 'a{sv}')])
+    portal('Secret', [('RetrieveSecret', [('fd', 'h'), ('options', 'a{sv}')], 'o')])
+    portal('Background', [
+        ('RequestBackground', [('parentWindow', 's'), ('options', 'a{sv}')], 'o'),
+        ('SetStatus', [('options', 'a{sv}')], '')])
+    portal('Inhibit', [
+        ('Inhibit', [('window', 's'), ('flags', 'u'), ('options', 'a{sv}')], 'o'),
+        ('CreateMonitor', [('window', 's'), ('options', 'a{sv}')], 'o'),
+        ('QueryEndResponse', [('sessionHandle', 'o')], '')])
+    portal('NetworkMonitor', [
+        ('GetAvailable', [], 'b'), ('GetMetered', [], 'b'), ('GetConnectivity', [], 'u'),
+        ('GetStatus', [], 'a{sv}'), ('CanReach', [('hostname', 's'), ('port', 'u')], 'b')])
+    portal('PowerProfileMonitor', [], [('power-saver-enabled', 'b')])
