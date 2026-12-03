@@ -21,8 +21,8 @@ Add `https://github.com/PureSwift/DBus.git` as a package dependency. Select the
 `DBus` product for the core API and any service products your application uses:
 `BlueZ`, `NetworkManager`, `UPower`, `Login1`, `ScreenSaver`, `Avahi`,
 `SecretService`, `DesktopNotifications`, `StatusNotifier`, `FreedesktopPortal`,
-`MPRIS`, `Polkit`, `UDisks2`, `GeoClue2`, `Neard`, `SensorProxy`, or
-`PowerProfiles`. Each service has its own target and depends on `DBus`.
+`MPRIS`, `Polkit`, `UDisks2`, `GeoClue2`, `Neard`, `SensorProxy`,
+`PowerProfiles`, or `EvolutionDataServer`. Each service has its own target and depends on `DBus`.
 
 For example, a target using Bluetooth clients can declare:
 
@@ -183,8 +183,9 @@ Each service is a separate SwiftPM library product and import:
 | `Neard` | NFC ObjectManager, agent registration, adapters, tags, devices and NDEF records | System |
 | `SensorProxy` | Accelerometer, ambient light, proximity and compass claims and readings | System |
 | `PowerProfiles` | Active power profile, profile holds and actions | System |
+| `EvolutionDataServer` | Source registry, address book and calendar factories, books, calendars and views | Session |
 
-All seventeen products are generated from checked-in interface definitions and use
+All eighteen products are generated from checked-in interface definitions and use
 caller-owned connections. BlueZ's `getManagedObjects()` returns a snapshot; consumers maintain
 their own cache using `signals()` and per-object `propertyChanges()` streams.
 NetworkManager scans use `requestScan(options:)` and `LastScan` property changes
@@ -206,8 +207,9 @@ interface version suffixes are omitted from child type names:
 | `org.neard.Adapter` | `Neard.Adapter` | `NeardAdapter.swift` |
 | `net.hadess.SensorProxy.Compass` | `SensorProxy.Compass` | `SensorProxyCompass.swift` |
 | `org.freedesktop.UPower.PowerProfiles` | `PowerProfiles` | `PowerProfiles.swift` |
+| `org.gnome.evolution.dataserver.Source.Writable` | `EvolutionDataServer.Source.Writable` | `EvolutionDataServerSourceWritable.swift` |
 
-`BlueZ` and `Neard` themselves provide ObjectManager clients. `NetworkManager`, `UPower`,
+`BlueZ`, `Neard` and `EvolutionDataServer` themselves provide ObjectManager clients. `NetworkManager`, `UPower`,
 `ScreenSaver`, `SensorProxy` and `PowerProfiles` provide their root clients; `Login1` and
 `GeoClue2` are namespaces for their clients.
 Generated filenames remain stable. Avahi exposes both `Avahi.Server` and
@@ -226,6 +228,16 @@ neard's: register an exported agent through `Neard.AgentManager`. `SensorProxy` 
 are valid only while claimed, and change through `propertyChanges()`. `PowerProfiles`
 targets `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon 0.20 and later);
 earlier daemons expose only `net.hadess.PowerProfiles`, which it does not cover.
+
+`EvolutionDataServer` follows evolution-data-server 3.62, whose bus names carry versions
+(`org.gnome.evolution.dataserver.Sources5`, `.AddressBook10`, `.Calendar8`) that change
+between releases. The ObjectManager at `/org/gnome/evolution/dataserver/SourceManager`
+lists `EvolutionDataServer.Source` objects. `AddressBookFactory.openAddressBook(sourceUid:)`
+and the `CalendarFactory` open methods return an object path and the bus name of the backend
+serving it; pass both to `EvolutionDataServer.AddressBook` or `.Calendar`, which take a
+`destination:`, and call `open()` first. Views from `getView(query:)` share that destination,
+and report `ObjectsAdded` and the other changes through `signals()`. Contacts are vCard and
+calendar objects iCalendar strings: parsing them is the caller's job.
 
 Portal methods return request paths; use `FreedesktopPortal.Request` and its
 `signals()` stream to handle `Response`, and keep session objects alive until
@@ -292,7 +304,7 @@ python3 Scripts/generate-service-clients.py
 ```
 
 [Scripts/generate-service-clients.py](Scripts/generate-service-clients.py) contains
-the Swift generation logic. It writes all seventeen service products; do not edit the
+the Swift generation logic. It writes all eighteen service products; do not edit the
 generated Swift files manually. Upstream interface references are linked in the
 API definitions and generated files.
 
