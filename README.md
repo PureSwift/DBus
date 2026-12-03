@@ -21,8 +21,8 @@ Add `https://github.com/PureSwift/DBus.git` as a package dependency. Select the
 `DBus` product for the core API and any service products your application uses:
 `BlueZ`, `NetworkManager`, `UPower`, `Login1`, `ScreenSaver`, `Avahi`,
 `SecretService`, `DesktopNotifications`, `StatusNotifier`, `FreedesktopPortal`,
-`MPRIS`, `Polkit`, or `UDisks2`. Each service has
-its own target and depends on `DBus`.
+`MPRIS`, `Polkit`, `UDisks2`, `GeoClue2`, `Neard`, `SensorProxy`, or
+`PowerProfiles`. Each service has its own target and depends on `DBus`.
 
 For example, a target using Bluetooth clients can declare:
 
@@ -179,8 +179,12 @@ Each service is a separate SwiftPM library product and import:
 | `MPRIS` | Media player identity, playback, metadata and writable controls | Session |
 | `Polkit` | Authority authorization checks and authentication agent registration | System |
 | `UDisks2` | ObjectManager, manager, drives, blocks, filesystems, partitions, encryption, loops, swap and jobs | System |
+| `GeoClue2` | Location manager, clients and location objects | System |
+| `Neard` | NFC ObjectManager, agent registration, adapters, tags, devices and NDEF records | System |
+| `SensorProxy` | Accelerometer, ambient light, proximity and compass claims and readings | System |
+| `PowerProfiles` | Active power profile, profile holds and actions | System |
 
-All thirteen products are generated from checked-in interface definitions and use
+All seventeen products are generated from checked-in interface definitions and use
 caller-owned connections. BlueZ's `getManagedObjects()` returns a snapshot; consumers maintain
 their own cache using `signals()` and per-object `propertyChanges()` streams.
 NetworkManager scans use `requestScan(options:)` and `LastScan` property changes
@@ -197,9 +201,14 @@ interface version suffixes are omitted from child type names:
 | `org.freedesktop.NetworkManager.Settings.Connection` | `NetworkManager.Settings.Connection` | `NetworkManagerSettingsConnection.swift` |
 | `org.freedesktop.UPower.Device` | `UPower.Device` | `UPowerDevice.swift` |
 | `org.freedesktop.login1.Manager` | `Login1.Manager` | `Login1.swift` |
+| `org.freedesktop.GeoClue2.Client` | `GeoClue2.Client` | `GeoClue2Client.swift` |
+| `org.neard.Adapter` | `Neard.Adapter` | `NeardAdapter.swift` |
+| `net.hadess.SensorProxy.Compass` | `SensorProxy.Compass` | `SensorProxyCompass.swift` |
+| `org.freedesktop.UPower.PowerProfiles` | `PowerProfiles` | `PowerProfiles.swift` |
 
-`BlueZ` itself provides the ObjectManager client. `NetworkManager`, `UPower`, and
-`ScreenSaver` provide their root clients; `Login1` is a namespace for its clients.
+`BlueZ` and `Neard` themselves provide ObjectManager clients. `NetworkManager`, `UPower`,
+`ScreenSaver`, `SensorProxy` and `PowerProfiles` provide their root clients; `Login1` and
+`GeoClue2` are namespaces for their clients.
 Generated filenames remain stable. Avahi exposes both `Avahi.Server` and
 `Avahi.Server2` because the latter uses prepare/start operations for browsing.
 Subscribe to a prepared browser's signals before calling `start()`.
@@ -208,6 +217,14 @@ Subscribe to a prepared browser's signals before calling `start()`.
 `org.mpris.MediaPlayer2.vlc`. `StatusNotifier.Item`, `StatusNotifier.Menu` and
 `BlueZ.Agent` likewise require the destination of the application exporting them.
 Agent, notifier item and menu exports remain application responsibilities.
+
+`GeoClue2.Manager.createClient()` returns the path for `GeoClue2.Client`; set its
+`DesktopId` before calling `start()`, then read `GeoClue2.Location` at the path from
+the client's `LocationUpdated` signal. The GeoClue agent interface is left out, as is
+neard's: register an exported agent through `Neard.AgentManager`. `SensorProxy` readings
+are valid only while claimed, and change through `propertyChanges()`. `PowerProfiles`
+targets `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon 0.20 and later);
+earlier daemons expose only `net.hadess.PowerProfiles`, which it does not cover.
 
 Portal methods return request paths; use `FreedesktopPortal.Request` and its
 `signals()` stream to handle `Response`, and keep session objects alive until
@@ -269,7 +286,7 @@ python3 Scripts/generate-service-clients.py
 ```
 
 [Scripts/generate-service-clients.py](Scripts/generate-service-clients.py) contains
-the Swift generation logic. It writes all thirteen service products; do not edit the
+the Swift generation logic. It writes all seventeen service products; do not edit the
 generated Swift files manually. Upstream interface references are linked in the
 API definitions and generated files.
 

@@ -13,6 +13,10 @@ def generate_services(generate):
     _define_network_services(generate)
     _define_remaining_services(generate)
     _define_media_and_agents(generate)
+    _define_geoclue2(generate)
+    _define_neard(generate)
+    _define_sensor_proxy(generate)
+    _define_power_profiles(generate)
 
 
 def _define_upower(generate):
@@ -625,3 +629,84 @@ def _define_media_and_agents(generate):
              'org.freedesktop.DBus.ObjectManager', '/org/freedesktop/UDisks2',
              [('GetManagedObjects', [], 'a{oa{sa{sv}}}')], [],
              'https://storaged.org/doc/udisks2-api/latest/', swift_name='UDisks2.ObjectManager')
+
+
+def _define_geoclue2(generate):
+    geoclue = 'https://gitlab.freedesktop.org/geoclue/geoclue/-/raw/master/interface/org.freedesktop.GeoClue2.'
+    # The Agent interface is exported by the application, so it has no client.
+    generate('GeoClue2', 'GeoClue2', 'org.freedesktop.GeoClue2', 'org.freedesktop.GeoClue2.Manager',
+             '/org/freedesktop/GeoClue2/Manager', [
+                 ('GetClient', [], 'o'), ('CreateClient', [], 'o'),
+                 ('DeleteClient', [('client', 'o')], ''), ('AddAgent', [('id', 's')], '')],
+             [('InUse', 'b'), ('AvailableAccuracyLevel', 'u')], geoclue + 'Manager.xml')
+    generate('GeoClue2', 'GeoClue2Client', 'org.freedesktop.GeoClue2', 'org.freedesktop.GeoClue2.Client',
+             None, [('Start', [], ''), ('Stop', [], '')],
+             [('Location', 'o'), ('DistanceThreshold', 'u', 'readwrite'), ('TimeThreshold', 'u', 'readwrite'),
+              ('DesktopId', 's', 'readwrite'), ('RequestedAccuracyLevel', 'u', 'readwrite'), ('Active', 'b')],
+             geoclue + 'Client.xml')
+    generate('GeoClue2', 'GeoClue2Location', 'org.freedesktop.GeoClue2', 'org.freedesktop.GeoClue2.Location',
+             None, [],
+             [(name, 'd') for name in ['Latitude', 'Longitude', 'Accuracy', 'Altitude', 'Speed', 'Heading']] +
+             [('Description', 's'), ('Timestamp', '(tt)')], geoclue + 'Location.xml')
+
+
+def _define_neard(generate):
+    """Signatures follow neard's method and property tables, which supersede its API text."""
+    doc = 'https://raw.githubusercontent.com/linux-nfc/neard/master/doc/'
+    src = 'https://raw.githubusercontent.com/linux-nfc/neard/master/src/'
+
+    def neard(name, interface, path, methods, properties, reference):
+        generate('Neard', name, 'org.neard', interface, path, methods, properties, reference)
+
+    neard('Neard', 'org.freedesktop.DBus.ObjectManager', '/',
+          [('GetManagedObjects', [], 'a{oa{sa{sv}}}')], [],
+          'https://dbus.freedesktop.org/doc/dbus-specification.html#standard-interfaces-objectmanager')
+    # Agents are exported by the application; only their registration has a client.
+    neard('NeardAgentManager', 'org.neard.AgentManager', '/org/neard', [
+        (method, [('path', 'o'), ('type', 's')], '') for method in [
+            'RegisterHandoverAgent', 'UnregisterHandoverAgent', 'RegisterNDEFAgent', 'UnregisterNDEFAgent']],
+        [], doc + 'agent-api.txt ; ' + src + 'agent.c')
+    neard('NeardAdapter', 'org.neard.Adapter', None,
+          [('StartPollLoop', [('mode', 's')], ''), ('StopPollLoop', [], '')],
+          [('Mode', 's'), ('Powered', 'b', 'readwrite'), ('Polling', 'b'), ('Protocols', 'as')],
+          doc + 'adapter-api.txt ; ' + src + 'adapter.c')
+    neard('NeardTag', 'org.neard.Tag', None,
+          [('Write', [('attributes', 'a{sv}')], ''), ('Deactivate', [], '')],
+          [('Type', 's'), ('Protocol', 's'), ('ReadOnly', 'b'), ('Adapter', 'o'), ('Uid', 'ay')],
+          doc + 'tag-api.txt ; ' + src + 'tag.c')
+    neard('NeardDevice', 'org.neard.Device', None,
+          [('Push', [('attributes', 'a{sv}')], '')], [('Adapter', 'o')],
+          doc + 'device-api.txt ; ' + src + 'device.c')
+    neard('NeardRecord', 'org.neard.Record', None, [],
+          [(name, 's') for name in ['Type', 'Encoding', 'Language', 'Representation', 'URI', 'Action',
+                                    'MIMEType']] +
+          [('Size', 'u'), ('MIME', 's'), ('AAR', 's'), ('MIMEPayload', 'ay')],
+          doc + 'tag-api.txt ; ' + src + 'ndef.c')
+
+
+def _define_sensor_proxy(generate):
+    reference = 'https://gitlab.freedesktop.org/hadess/iio-sensor-proxy/-/raw/master/src/net.hadess.SensorProxy.xml'
+    generate('SensorProxy', 'SensorProxy', 'net.hadess.SensorProxy', 'net.hadess.SensorProxy',
+             '/net/hadess/SensorProxy',
+             [(action + sensor, [], '') for sensor in ['Accelerometer', 'Light', 'Proximity']
+              for action in ['Claim', 'Release']],
+             [('HasAccelerometer', 'b'), ('AccelerometerOrientation', 's'), ('AccelerometerTilt', 's'),
+              ('HasAmbientLight', 'b'), ('LightLevelUnit', 's'), ('LightLevel', 'd'),
+              ('HasProximity', 'b'), ('ProximityNear', 'b')], reference)
+    generate('SensorProxy', 'SensorProxyCompass', 'net.hadess.SensorProxy', 'net.hadess.SensorProxy.Compass',
+             '/net/hadess/SensorProxy/Compass', [('ClaimCompass', [], ''), ('ReleaseCompass', [], '')],
+             [('HasCompass', 'b'), ('CompassHeading', 'd')], reference)
+
+
+def _define_power_profiles(generate):
+    # Daemons before 0.20 expose only net.hadess.PowerProfiles, whose interface name differs too.
+    generate('PowerProfiles', 'PowerProfiles', 'org.freedesktop.UPower.PowerProfiles',
+             'org.freedesktop.UPower.PowerProfiles', '/org/freedesktop/UPower/PowerProfiles', [
+                 ('HoldProfile', [('profile', 's'), ('reason', 's'), ('applicationId', 's')], 'u'),
+                 ('ReleaseProfile', [('cookie', 'u')], ''),
+                 ('SetActionEnabled', [('action', 's'), ('enabled', 'b')], '')],
+             [('ActiveProfile', 's', 'readwrite'), ('PerformanceInhibited', 's'), ('PerformanceDegraded', 's'),
+              ('Profiles', 'aa{sv}'), ('Actions', 'as'), ('ActionsInfo', 'aa{sv}'),
+              ('ActiveProfileHolds', 'aa{sv}'), ('Version', 's'), ('BatteryAware', 'b', 'readwrite')],
+             'https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/raw/main/src/'
+             'org.freedesktop.UPower.PowerProfiles.xml.in')
