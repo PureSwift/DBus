@@ -32,7 +32,14 @@ def value_type(signature):
     return TYPES[signature]
 
 
+def camel(name):
+    # Portal properties such as `power-saver-enabled` use hyphens.
+    first, *rest = name.split('-')
+    return first + ''.join(part[:1].upper() + part[1:] for part in rest)
+
+
 def lower(name):
+    name = camel(name)
     if re.fullmatch(r'[A-Z]+s?', name):
         return name.lower()
     value = re.sub(r'^[A-Z]+(?=[A-Z][a-z]|$)', lambda match: match[0].lower(), name)
@@ -97,7 +104,8 @@ def generate(target, name, service, interface, path, methods, properties, source
                   f'                throw DBusProtocolError.invalidValue("Invalid {prop} property")',
                   '            }', '            return decoded', '        }', '    }', '']
         if len(definition) == 3 and definition[2] == 'readwrite':
-            lines += [f'    public func set{prop}(_ value: {typ}) async throws {{',
+            setter = camel(prop)
+            lines += [f'    public func set{setter[:1].upper() + setter[1:]}(_ value: {typ}) async throws {{',
                       f'        try DBusServiceProxy.validate([.{case}(value)], signature: "{sig}")',
                       '        try await proxy.connection.setProperty(destination: proxy.destination, path: proxy.path,',
                       f'                                               interface: proxy.interface, name: "{prop}", value: .{case}(value))',
