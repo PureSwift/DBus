@@ -47,7 +47,8 @@ let package = Package(
 // Standard service clients are separate products so consumers choose their domains.
 let services = ["BlueZ", "NetworkManager", "UPower", "Login1", "ScreenSaver",
                 "Avahi", "SecretService", "DesktopNotifications", "StatusNotifier",
-                "FreedesktopPortal", "MPRIS", "Polkit", "UDisks2"]
+                "FreedesktopPortal", "MPRIS", "Polkit", "UDisks2",
+                "GeoClue2", "Neard", "SensorProxy", "PowerProfiles"]
 for service in services {
     package.products.append(.library(name: service, type: libraryType, targets: [service]))
     package.targets.append(.target(name: service, dependencies: ["DBus"]))
