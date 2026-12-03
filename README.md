@@ -175,7 +175,7 @@ Each service is a separate SwiftPM library product and import:
 | `SecretService` | Service, collections, items, sessions and prompts | Session |
 | `DesktopNotifications` | Notifications, capabilities and server information | Session |
 | `StatusNotifier` | Watcher, item and DBusMenu clients | Session |
-| `FreedesktopPortal` | FileChooser, OpenURI, Settings, ScreenCast, request and session clients | Session |
+| `FreedesktopPortal` | FileChooser, OpenURI, Settings, ScreenCast, Location, Documents, Camera, Notification, Secret, Background, Inhibit, NetworkMonitor, PowerProfileMonitor, request and session clients | Session |
 | `MPRIS` | Media player identity, playback, metadata and writable controls | Session |
 | `Polkit` | Authority authorization checks and authentication agent registration | System |
 | `UDisks2` | ObjectManager, manager, drives, blocks, filesystems, partitions, encryption, loops, swap and jobs | System |
@@ -201,6 +201,7 @@ interface version suffixes are omitted from child type names:
 | `org.freedesktop.NetworkManager.Settings.Connection` | `NetworkManager.Settings.Connection` | `NetworkManagerSettingsConnection.swift` |
 | `org.freedesktop.UPower.Device` | `UPower.Device` | `UPowerDevice.swift` |
 | `org.freedesktop.login1.Manager` | `Login1.Manager` | `Login1.swift` |
+| `org.freedesktop.portal.NetworkMonitor` | `FreedesktopPortal.NetworkMonitor` | `FreedesktopPortalNetworkMonitor.swift` |
 | `org.freedesktop.GeoClue2.Client` | `GeoClue2.Client` | `GeoClue2Client.swift` |
 | `org.neard.Adapter` | `Neard.Adapter` | `NeardAdapter.swift` |
 | `net.hadess.SensorProxy.Compass` | `SensorProxy.Compass` | `SensorProxyCompass.swift` |
@@ -230,6 +231,11 @@ Portal methods return request paths; use `FreedesktopPortal.Request` and its
 `signals()` stream to handle `Response`, and keep session objects alive until
 finished. Subscribe before starting an operation (using a predictable handle token
 and `connection.signals(matching:)` when needed) to avoid missing an early response.
+`FreedesktopPortal.Documents` talks to `org.freedesktop.portal.Documents` at
+`/org/freedesktop/portal/documents`; the other portals share `org.freedesktop.portal.Desktop`
+at `/org/freedesktop/portal/desktop`. Hyphenated property names become camel case, so
+PowerProfileMonitor's `power-saver-enabled` is `powerSaverEnabled`. Location updates,
+notification actions and inhibit state changes arrive as `signals()`.
 Secret Service clients expose the wire protocol: callers choose and implement
 session encryption, handle returned prompt paths, and close sessions explicitly.
 Notification action/closure events and other service signals are available through
