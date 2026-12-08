@@ -75,12 +75,7 @@ public extension DBusTCPEndpoint {
                         family: Family? = nil) throws -> [DBusTCPEndpoint] {
 
         var hints = addrinfo()
-        // Glibc, Musl and Bionic declare the socket types as an enumeration; Darwin as Int32.
-        #if canImport(Darwin)
-        hints.ai_socktype = SOCK_STREAM
-        #else
-        hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
-        #endif
+        hints.ai_socktype = socketType(SOCK_STREAM)
         hints.ai_protocol = Int32(IPPROTO_TCP)
 
         switch family {
@@ -240,4 +235,16 @@ internal extension DBusAddress {
             throw DBusProtocolError.invalidAddress("Unsupported transport '\(transport)'")
         }
     }
+}
+
+// Glibc declares the socket types as an enumeration; Darwin and Musl as `Int32`. Which
+// of the two is picked by the type the C library gives `SOCK_STREAM`, so a library not
+// listed here builds too.
+
+private func socketType(_ type: Int32) -> Int32 {
+    type
+}
+
+private func socketType<T: RawRepresentable>(_ type: T) -> Int32 where T.RawValue: BinaryInteger {
+    Int32(type.rawValue)
 }
